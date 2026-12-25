@@ -8,16 +8,45 @@ import json, sqlite3, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path("/workspace/wrangler-btc")
 HERE = Path(__file__).resolve().parent
-DB = ROOT / "data" / "wrangler_btc.sqlite"
-LATEST = ROOT / "data" / "latest.json"
+ROOT = HERE.parent
+import os
+# Runtime data directory written by engine.py (override with WRANGLER_DATA_DIR).
+DATA = Path(os.environ.get("WRANGLER_DATA_DIR") or (ROOT / "data")).expanduser()
+DB = DATA / "wrangler_btc.sqlite"
+LATEST = DATA / "latest.json"
 UI = HERE / "ui.html"
-FONTS = {
-    "/fonts/space-grotesk.ttf": "/usr/share/fonts/truetype/sand-box/google/Space Grotesk/SpaceGrotesk-VariableFont_wght.ttf",
-    "/fonts/inter.ttf": "/usr/share/fonts/truetype/sand-box/google/Inter/Inter-VariableFont_opsz,wght.ttf",
-    "/fonts/jetbrains-mono.ttf": "/usr/share/fonts/truetype/sand-box/google/JetBrains Mono/JetBrainsMono-VariableFont_wght.ttf",
+# Fonts are optional. Each is looked up first in dash/fonts/ (drop the .ttf files there to bundle
+# them), then in common system font directories. If none is found the browser gets a 404 and
+# ui.html falls back to system-ui / ui-monospace, so the dashboard still renders.
+_FONT_FILES = {
+    "/fonts/space-grotesk.ttf": ("SpaceGrotesk-VariableFont_wght.ttf", "Space Grotesk/SpaceGrotesk-VariableFont_wght.ttf"),
+    "/fonts/inter.ttf": ("Inter-VariableFont_opsz,wght.ttf", "Inter/Inter-VariableFont_opsz,wght.ttf"),
+    "/fonts/jetbrains-mono.ttf": ("JetBrainsMono-VariableFont_wght.ttf", "JetBrains Mono/JetBrainsMono-VariableFont_wght.ttf"),
 }
+_FONT_DIRS = [
+    HERE / "fonts",
+    Path("/usr/share/fonts/truetype/sand-box/google"),
+    Path("/usr/share/fonts/truetype/google"),
+    Path("/usr/local/share/fonts"),
+    Path.home() / ".local/share/fonts",
+    Path.home() / "Library/Fonts",
+]
+
+def _find_font(bundled: str, system: str) -> Path | None:
+    for d in _FONT_DIRS:
+        for cand in (d / bundled, d / system, d / Path(system).name):
+            try:
+                if cand.is_file():
+                    return cand
+            except Exception:
+                pass
+    return None
+
+def font_bytes(route: str) -> bytes:
+    bundled, system = _FONT_FILES[route]
+    p = _find_font(bundled, system)
+    return p.read_bytes() if p else b""
 
 def ro():
     c = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=2)
@@ -30,6 +59,10 @@ def state():
         out["latest"] = json.loads(LATEST.read_text())
     except Exception:
         out["latest"] = None
+    if not DB.exists():
+        # Engine has not written any data yet (fresh clone): return an empty state.
+        out.update({"series": [], "reversals": [], "windows": []})
+        return out
     c = ro()
     latest = out["latest"] or {}
     tk = latest.get("ticker")
@@ -75,9 +108,9 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 body = json.dumps({"error": str(e)}).encode(); code = 500
             ctype = "application/json"
-        elif p in FONTS:
+        elif p in _FONT_FILES:
             try:
-                body = Path(FONTS[p]).read_bytes(); code = 200
+                body = font_bytes(p); code = 200 if body else 404
             except Exception:
                 body = b""; code = 404
             ctype = "font/ttf"; cache = "max-age=86400"
@@ -91,5 +124,8 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     import sys
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8792
-    ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+    # Port: command-line argument, else DASH_PORT, else PORT, else 8792. Host: DASH_HOST (default 127.0.0.1).
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("DASH_PORT") or os.environ.get("PORT") or 8792)
+    host = os.environ.get("DASH_HOST", "127.0.0.1")
+    print(f"Bull15 dashboard on http://{host}:{port}", flush=True)
+    ThreadingHTTPServer((host, port), H).serve_forever()

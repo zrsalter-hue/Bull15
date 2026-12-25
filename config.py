@@ -4,8 +4,10 @@ import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-ROOT = Path("/workspace/wrangler-btc")
-DATA_DIR = ROOT / "data"
+# Repository root, resolved from this file so the project runs from any clone location.
+ROOT = Path(__file__).resolve().parent
+# Runtime output directory (override with WRANGLER_DATA_DIR).
+DATA_DIR = Path(os.environ.get("WRANGLER_DATA_DIR") or (ROOT / "data")).expanduser()
 LOGS_DIR = ROOT / "logs"
 DB_PATH = DATA_DIR / "wrangler_btc.sqlite"
 PRED_JSONL = DATA_DIR / "predictions.jsonl"
@@ -20,10 +22,20 @@ KALSHI_SERIES = "KXBTC15M"
 COINBASE_TICKER_URL = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
 BINANCE_TICKER_URL = "https://data-api.binance.vision/api/v3/ticker/bookTicker?symbol=BTCUSDT"
 
-# Strictly read-only paths to sibling bots' logs (never written; graceful fallback if absent/stale)
-SCREENER_CHART_RO = Path("/workspace/btc15-screener-data/chart.json")
-FLOW_SIGNALS_RO = Path("/workspace/btc15-screener-data/flow_signals.jsonl")
-BOSS_DB_RO = Path("/workspace/boss/data/boss.sqlite")
+# Strictly read-only paths to optional sibling-bot logs (never written; graceful no-op if absent/stale).
+# Each can be overridden with an environment variable. Without an override, the original local
+# default is used only if it exists on this machine; otherwise the path points inside DATA_DIR,
+# where it will not exist, so the optional feed is simply skipped.
+def _optional_ro(env_name: str, local_default: str) -> Path:
+    override = os.environ.get(env_name)
+    if override:
+        return Path(override).expanduser()
+    p = Path(local_default)
+    return p if p.exists() else DATA_DIR / "optional" / p.name
+
+SCREENER_CHART_RO = _optional_ro("SCREENER_CHART_RO", "/workspace/btc15-screener-data/chart.json")
+FLOW_SIGNALS_RO = _optional_ro("FLOW_SIGNALS_RO", "/workspace/btc15-screener-data/flow_signals.jsonl")
+BOSS_DB_RO = _optional_ro("BOSS_DB_RO", "/workspace/boss/data/boss.sqlite")
 
 # Model defaults (walk-forward validated on Dec 13-20 train, Dec 21-23 OOS, and 50-day BRTI lake)
 MODEL_CFG = {
@@ -56,7 +68,10 @@ REVERSAL_CFG = {
 # Telegram notifications — DISABLED BY DEFAULT. Set WRANGLER_TG_ENABLED=1 to enable.
 TG_CFG = {
     "enabled": os.environ.get("WRANGLER_TG_ENABLED", "0") == "1",
-    "chats_path": "/workspace/idle-bot/data/tg_chats.json",
+    # JSON object whose keys are Telegram chat IDs. Override with WRANGLER_TG_CHATS_PATH.
+    "chats_path": os.environ.get("WRANGLER_TG_CHATS_PATH")
+    or ("/workspace/idle-bot/data/tg_chats.json" if Path("/workspace/idle-bot/data/tg_chats.json").exists()
+        else str(DATA_DIR / "tg_chats.json")),
     "state_path": str(DATA_DIR / "tg_state.json"),
     "max_dir_alerts_per_window": 1,
     "max_rev_alerts_per_window": 1,

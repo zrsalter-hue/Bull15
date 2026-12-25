@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import bisect, sys
-sys.path.insert(0, "/workspace/wrangler-btc")
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import eval_reversal_and_speed as ev
 
 windows, ticks, cw_map = ev.load_all_boss_data()

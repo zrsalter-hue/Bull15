@@ -4,7 +4,7 @@ import json, sqlite3, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path("/workspace/wrangler-btc")
+ROOT = Path(__file__).resolve().parent.parent
 DB = ROOT / "data" / "wrangler_btc.sqlite"
 LATEST = ROOT / "data" / "latest.json"
 

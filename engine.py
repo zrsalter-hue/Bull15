@@ -3,8 +3,8 @@
 
 - Strictly read-only toward all other bots and external APIs (never places orders).
 - Outputs every second: P(BTC > strike), direction call (UP/DOWN), tier, and v2 reversal alerts.
-- Logs every tick and reversal alert to SQLite (/workspace/wrangler-btc/data/wrangler_btc.sqlite)
-  and JSONL (/workspace/wrangler-btc/data/predictions.jsonl), plus data/latest.json.
+- Logs every tick and reversal alert to SQLite (data/wrangler_btc.sqlite)
+  and JSONL (data/predictions.jsonl), plus data/latest.json, relative to the repository root.
 - Telegram notifications are DISABLED BY DEFAULT (pass --telegram or WRANGLER_TG_ENABLED=1 to enable).
 """
 from __future__ import annotations
@@ -12,10 +12,11 @@ import argparse
 import datetime
 import os
 import signal
+from pathlib import Path
 import sys
 import time
 
-sys.path.insert(0, "/workspace/wrangler-btc")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config import DATA_DIR, MODEL_CFG, PHX, PID_FILE, REVERSAL_CFG
 from feeds import (
     fetch_active_market,
@@ -52,7 +53,8 @@ def run(enable_telegram: bool = False, max_ticks: int | None = None) -> None:
     PID_FILE.write_text(str(os.getpid()))
 
     store = Storage()
-    tg = TelegramNotifier(enabled=enable_telegram)
+    # Telegram stays off unless --telegram is passed or WRANGLER_TG_ENABLED=1 is set.
+    tg = TelegramNotifier(enabled=True if enable_telegram else None)
     rv_spot = RollingVol(MODEL_CFG, is_sma60=False)
     rv_brti = RollingVol(MODEL_CFG, is_sma60=True)
 

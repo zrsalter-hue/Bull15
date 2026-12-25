@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-sys.path.insert(0, "/workspace/wrangler-btc")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config import MODEL_CFG, REVERSAL_CFG
 from model import RollingVol, predict_tick, compute_settlement_physics
 from reversal import ReversalTracker

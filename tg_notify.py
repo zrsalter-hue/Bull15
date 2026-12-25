@@ -2,7 +2,7 @@
 
 DISABLED BY DEFAULT (TG_CFG['enabled'] == False unless WRANGLER_TG_ENABLED=1).
 Token comes from env TELEGRAM_BOT_TOKEN and is never printed or logged.
-Chat IDs are read (strictly read-only) from /workspace/idle-bot/data/tg_chats.json.
+Chat IDs are read (strictly read-only) from TG_CFG['chats_path'] (see config.py).
 """
 from __future__ import annotations
 import datetime
